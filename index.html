@@ -3,164 +3,116 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Kodla filiz</title>
+<title>Kalpli Gökyüzü</title>
 <style>
-:root{--bg:#0d0a1f;--hint:#eadcff;color-scheme:dark}
+:root{--bg:#070617;--ink:#fff;--soft:#f3dcff;color-scheme:dark}
 html,body{height:100%;margin:0;background:var(--bg);overflow:hidden}
 canvas{display:block;width:100%;height:100%;touch-action:manipulation}
-.hint{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));text-align:center;font:16px/1.4 Georgia,"Times New Roman",serif;color:var(--hint);opacity:.8;pointer-events:none;transition:opacity 1.2s}
-.hint.off{opacity:0}
-.title{position:fixed;left:0;right:0;top:calc(22px + env(safe-area-inset-top,0px));text-align:center;font:italic 44px/1.1 Georgia,"Times New Roman",serif;color:#fff;text-shadow:0 0 22px rgba(255,150,220,.65);pointer-events:none;animation:in 2.4s ease-out both}
+.title{position:fixed;left:0;right:0;top:calc(22px + env(safe-area-inset-top,0px));margin:0;text-align:center;font:italic 400 44px/1.1 Georgia,"Times New Roman",serif;color:var(--ink);text-shadow:0 0 22px rgba(255,140,210,.7);pointer-events:none;animation:in 2.4s ease-out both}
+.sub{position:fixed;left:0;right:0;bottom:calc(52px + env(safe-area-inset-bottom,0px));text-align:center;font:italic 19px/1.4 Georgia,"Times New Roman",serif;color:var(--soft);opacity:0;transition:opacity 2s;pointer-events:none;padding:0 16px}
+.sub.on{opacity:.95}
+.hint{position:fixed;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));text-align:center;font:14px/1.4 Georgia,"Times New Roman",serif;color:var(--soft);opacity:.55;pointer-events:none}
 @keyframes in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.title{animation:none}}
 </style>
 </head>
 <body>
-<canvas id="c" aria-label="Kodla büyüyen çiçekler"></canvas>
-<h1 class="title" style="margin:0;font-weight:400">Filizim</h1>
-<div class="hint" id="h">Dokun, çiçek büyüsün şey filiz büyüsün</div>
+<canvas id="c" aria-label="Yıldızlardan oluşan kalp"></canvas>
+<h1 class="title">Filizim</h1>
+<div class="sub" id="s">Gökyüzündeki en parlak yıldız sensin</div>
+<div class="hint">Dokun, yıldızlar dağılsın</div>
 <script>
-const c=document.getElementById('c'),x=c.getContext('2d');
-let W,H,flowers=[],parts=[],stars=[];
+const c=document.getElementById('c'),x=c.getContext('2d'),sub=document.getElementById('s');
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const SP=reduce?6:1;
+const KM=reduce?4:1;
+let W,H,S,CX,CY,bg=[],hs=[],shoot=[],fa=0,mode='scatter',tm,subOn=false;
+const heart=t=>[16*Math.pow(Math.sin(t),3),-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))];
+const spr=document.createElement('canvas');spr.width=spr.height=64;
+(function(){
+  const g=spr.getContext('2d'),r=g.createRadialGradient(32,32,0,32,32,32);
+  r.addColorStop(0,'rgba(255,255,255,1)');r.addColorStop(.18,'rgba(255,200,235,.85)');
+  r.addColorStop(.5,'rgba(255,120,200,.22)');r.addColorStop(1,'rgba(255,120,200,0)');
+  g.fillStyle=r;g.fillRect(0,0,64,64);
+})();
 function size(){
   const d=Math.min(devicePixelRatio||1,2);
   W=innerWidth;H=innerHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0);
-  stars=Array.from({length:70},()=>({x:Math.random()*W,y:Math.random()*H*.7,r:Math.random()*1.3+.3,p:Math.random()*6}));
+  S=Math.min(W*.8,H*.5)/34;CX=W/2;CY=H*.5;
+  bg=Array.from({length:Math.round(W*H/9000)+60},()=>({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.2+.3,p:Math.random()*6,sp:1+Math.random()*2}));
 }
-addEventListener('resize',size);size();
-const ease=t=>1-Math.pow(1-Math.min(Math.max(t,0),1),3);
-const clamp=(v,a,b)=>Math.min(Math.max(v,a),b);
-const GOLD=Math.PI*(3-Math.sqrt(5));
-const hues=[335,18,285,48,205,355];
-let hi=0;
-
-function plant(px,py){
-  const gy=H*.9+Math.random()*H*.03;
-  const R=Math.min(W,H)*(.09+Math.random()*.05);
-  const ty=clamp(py,H*.22,gy-R*2.2);
-  flowers.push({
-    x:px,gy,ty,R,
-    bend:(Math.random()-.5)*R*3,
-    hue:hues[hi++%hues.length]+Math.random()*14,
-    n:7+Math.floor(Math.random()*4),
-    ph:Math.random()*6,
-    t0:performance.now()/1000,
-    pol:false
-  });
-  if(flowers.length>12)flowers.shift();
+function scatter(){
+  for(const s of hs){s.sx=Math.random()*W;s.sy=Math.random()*H*.95;}
 }
-function stemPt(f,u){
-  const cx=f.x+f.bend,cy=(f.gy+f.ty)/2;
-  const a=(1-u)*(1-u),b=2*(1-u)*u,d=u*u;
-  return [a*f.x+b*cx+d*(f.x+f.bend*.35), a*f.gy+b*cy+d*f.ty];
-}
-function leaf(px,py,len,ang,k,hue){
-  if(k<=0)return;
-  x.save();x.translate(px,py);x.rotate(ang);x.scale(k,k);
-  x.beginPath();x.moveTo(0,0);
-  x.bezierCurveTo(len*.3,-len*.32,len*.8,-len*.25,len,0);
-  x.bezierCurveTo(len*.8,len*.25,len*.3,len*.3,0,0);
-  x.fillStyle='hsl('+(hue)+',55%,34%)';x.fill();
-  x.restore();
-}
-function petalLayer(f,L,w,off,hue,l,open){
-  const g=x.createLinearGradient(0,0,L,0);
-  g.addColorStop(0,'hsl('+(hue+25)+',90%,'+(l-14)+'%)');
-  g.addColorStop(1,'hsl('+hue+',90%,'+l+'%)');
-  x.fillStyle=g;
-  for(let i=0;i<f.n;i++){
-    x.save();
-    x.rotate(off+i*Math.PI*2/f.n);
-    x.beginPath();x.moveTo(0,0);
-    x.bezierCurveTo(L*.25,-w,L*.85,-w*.9,L,0);
-    x.bezierCurveTo(L*.85,w*.9,L*.25,w,0,0);
-    x.fill();
-    x.restore();
+function build(){
+  const N=110,M=330;
+  for(let i=0;i<N;i++){
+    const p=heart(i/N*Math.PI*2);
+    hs.push({o:1,ux:p[0],uy:p[1],x:Math.random()*W,y:Math.random()*H,k:.025+Math.random()*.03,r:20+Math.random()*10,ph:Math.random()*6});
   }
+  for(let i=0;i<M;i++){
+    const p=heart(Math.random()*Math.PI*2),r=Math.sqrt(Math.random())*.96;
+    hs.push({o:0,ux:p[0]*r,uy:p[1]*r,x:Math.random()*W,y:Math.random()*H,k:.02+Math.random()*.035,r:6+Math.random()*9,ph:Math.random()*6});
+  }
+  scatter();
 }
-function drawFlower(f,t){
-  const age=(t-f.t0)*SP;
-  const grow=ease(age/1.8);
-  const bloom=ease((age-1.5)/3.2);
-  const sway=Math.sin(t*.9+f.ph)*.035;
-  // stem
-  x.lineCap='round';x.strokeStyle='hsl(140,45%,30%)';x.lineWidth=Math.max(2,f.R*.07);
-  x.beginPath();
-  const steps=26;
-  for(let i=0;i<=steps;i++){
-    const u=grow*i/steps;
-    const p=stemPt(f,u);
-    const s=Math.sin(t*.9+f.ph)*(1-p[1]/f.gy+1)*0; // keep stem anchored
-    i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]);
-  }
-  x.stroke();
-  // leaves
-  const l1=stemPt(f,.3),l2=stemPt(f,.55);
-  leaf(l1[0],l1[1],f.R*1.1,-Math.PI*.8,ease((grow-.3)/.4),150);
-  leaf(l2[0],l2[1],f.R*1.0,-Math.PI*.2,ease((grow-.55)/.4),135);
-  // head
-  const tip=stemPt(f,grow);
-  if(bloom<=0){
-    x.beginPath();x.arc(tip[0],tip[1],f.R*.12,0,7);
-    x.fillStyle='hsl('+f.hue+',80%,60%)';x.fill();return;
-  }
-  x.save();x.translate(tip[0],tip[1]);x.rotate(sway);
-  x.scale(1,.94+.06*bloom);
-  // glow
-  const gl=x.createRadialGradient(0,0,0,0,0,f.R*1.9*bloom);
-  gl.addColorStop(0,'hsla('+f.hue+',100%,65%,.28)');gl.addColorStop(1,'hsla('+f.hue+',100%,65%,0)');
-  x.fillStyle=gl;x.beginPath();x.arc(0,0,f.R*1.9*bloom,0,7);x.fill();
-  const spin=(1-bloom)*1.2;
-  petalLayer(f,f.R*1.0*bloom,f.R*.36*bloom,spin,f.hue,50,bloom);
-  petalLayer(f,f.R*.78*bloom,f.R*.3*bloom,Math.PI/f.n-spin*.6,f.hue+10,60,bloom);
-  petalLayer(f,f.R*.52*bloom,f.R*.22*bloom,spin*.4,f.hue+22,70,bloom);
-  // seeds
-  const cnt=Math.floor(130*ease((age-2.6)/2.2));
-  const cr=f.R*.045;
-  for(let i=1;i<=cnt;i++){
-    const r=cr*Math.sqrt(i)*1.55,a=i*GOLD;
-    x.beginPath();x.arc(Math.cos(a)*r,Math.sin(a)*r,cr*.8,0,7);
-    x.fillStyle='hsl('+(48-i*.12)+',95%,'+(62-i*.1)+'%)';x.fill();
-  }
-  x.restore();
-  if(cnt>=130&&!f.pol){f.pol=true;f.tipx=tip[0];f.tipy=tip[1];}
-  if(f.pol&&Math.random()<.08*(reduce?0:1)){
-    parts.push({x:tip[0]+(Math.random()-.5)*f.R,y:tip[1]+(Math.random()-.5)*f.R,vx:(Math.random()-.5)*.3,vy:-.2-Math.random()*.4,life:1,h:f.hue});
-  }
-}
+size();build();
+addEventListener('resize',size);
+function toForm(ms){clearTimeout(tm);tm=setTimeout(()=>{mode='form'},ms);}
+toForm(1600);
+c.addEventListener('pointerdown',e=>{
+  mode='scatter';scatter();toForm(2000);
+  if(!reduce)shoot.push({x:e.clientX,y:e.clientY,vx:-9,vy:5,l:1});
+});
 function frame(){
   const t=performance.now()/1000;
-  const bg=x.createLinearGradient(0,0,0,H);
-  bg.addColorStop(0,'#0d0a1f');bg.addColorStop(.7,'#2a1245');bg.addColorStop(1,'#3b1a4d');
-  x.fillStyle=bg;x.fillRect(0,0,W,H);
-  for(const s of stars){
-    x.globalAlpha=.4+.4*Math.sin(t*1.5+s.p);
+  const g=x.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#070617');g.addColorStop(.65,'#1b0f3a');g.addColorStop(1,'#33164a');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.globalCompositeOperation='lighter';
+  for(const s of bg){
+    x.globalAlpha=.25+.45*Math.abs(Math.sin(t*s.sp+s.p));
     x.fillStyle='#fff';x.beginPath();x.arc(s.x,s.y,s.r,0,7);x.fill();
   }
-  x.globalAlpha=1;
-  // ground
-  const gr=x.createLinearGradient(0,H*.88,0,H);
-  gr.addColorStop(0,'#16301f');gr.addColorStop(1,'#0a1710');
-  x.fillStyle=gr;
-  x.beginPath();x.moveTo(0,H);x.lineTo(0,H*.91);
-  x.quadraticCurveTo(W*.3,H*.87,W*.55,H*.91);
-  x.quadraticCurveTo(W*.8,H*.95,W,H*.9);
-  x.lineTo(W,H);x.fill();
-  flowers.forEach(f=>drawFlower(f,t));
-  for(let i=parts.length-1;i>=0;i--){
-    const p=parts[i];p.x+=p.vx+Math.sin(t+p.y*.02)*.2;p.y+=p.vy;p.life-=.006;
-    if(p.life<=0){parts.splice(i,1);continue;}
-    x.globalAlpha=p.life*.8;x.fillStyle='hsl('+(p.h+20)+',100%,80%)';
-    x.beginPath();x.arc(p.x,p.y,1.8,0,7);x.fill();
+  fa+=((mode==='form'?1:0)-fa)*.02;
+  const beat=1+.035*Math.pow(Math.sin(t*2.4)*.5+.5,8);
+  for(const s of hs){
+    const f=mode==='form';
+    const tx=f?CX+s.ux*S*beat:s.sx+Math.sin(t*.6+s.ph)*18;
+    const ty=f?CY+s.uy*S*beat:s.sy+Math.cos(t*.5+s.ph)*18;
+    s.x+=(tx-s.x)*Math.min(s.k*KM,.5);s.y+=(ty-s.y)*Math.min(s.k*KM,.5);
   }
-  x.globalAlpha=1;
+  // constellation lines
+  if(fa>.25){
+    x.globalAlpha=Math.min(1,(fa-.25)*1.2)*.5;
+    x.strokeStyle='rgba(255,170,220,.75)';x.lineWidth=1;
+    x.beginPath();
+    for(let i=0;i<110;i++){
+      const a=hs[i],b=hs[(i+1)%110];
+      x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);
+    }
+    x.stroke();
+  }
+  for(const s of hs){
+    const tw=.55+.45*Math.sin(t*2.2+s.ph);
+    x.globalAlpha=s.o?.55+.45*tw:.25+.45*tw;
+    const r=s.r*(1+.25*tw);
+    x.drawImage(spr,s.x-r,s.y-r,r*2,r*2);
+  }
+  // shooting stars
+  if(!reduce&&Math.random()<.006)shoot.push({x:W*(.4+Math.random()*.6),y:Math.random()*H*.35,vx:-8-Math.random()*4,vy:3+Math.random()*2,l:1});
+  for(let i=shoot.length-1;i>=0;i--){
+    const p=shoot[i];p.x+=p.vx;p.y+=p.vy;p.l-=.014;
+    if(p.l<=0){shoot.splice(i,1);continue;}
+    const gl=x.createLinearGradient(p.x,p.y,p.x-p.vx*6,p.y-p.vy*6);
+    gl.addColorStop(0,'rgba(255,255,255,'+p.l+')');gl.addColorStop(1,'rgba(255,150,220,0)');
+    x.globalAlpha=1;x.strokeStyle=gl;x.lineWidth=2;x.lineCap='round';
+    x.beginPath();x.moveTo(p.x,p.y);x.lineTo(p.x-p.vx*6,p.y-p.vy*6);x.stroke();
+  }
+  x.globalAlpha=1;x.globalCompositeOperation='source-over';
+  const on=fa>.9;
+  if(on!==subOn){subOn=on;sub.classList.toggle('on',on);}
   requestAnimationFrame(frame);
 }
-const hint=document.getElementById('h');
-c.addEventListener('pointerdown',e=>{plant(e.clientX,e.clientY);hint.classList.add('off');});
-plant(W/2,H*.38);
 frame();
 </script>
 </body>
